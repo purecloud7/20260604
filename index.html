@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 창작 스튜디오</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f5f5f5;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #control-panel {
+            width: 100%;
+            max-width: 800px;
+            background: white;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            box-sizing: border-box;
+        }
+        .input-group {
+            margin-bottom: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+        .input-group label {
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #333;
+        }
+        .input-group input, .input-group textarea {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .input-group input[type="password"] {
+            background-color: #fffde7; /* 보안 입력 강조 */
+        }
+        button {
+            padding: 12px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        #canvas-container {
+            margin-top: 10px;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+        }
+        #output-text {
+            width: 100%;
+            max-width: 800px;
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff;
+            border-left: 5px solid #2196F3;
+            box-sizing: border-box;
+            min-height: 50px;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="control-panel">
+        <h2>✨ AI Canvas & Text Generator</h2>
+        
+        <div class="input-group">
+            <label for="api-key">Gemini API Key</label>
+            <input type="password" id="api-key" placeholder="AI_KEY를 입력하세요 (Github에 저장되지 않고 브라우저 메모리에서만 동작합니다)">
+        </div>
+
+        <div class="input-group">
+            <label for="prompt">AI에게 던질 질문이나 주제</label>
+            <textarea id="prompt" rows="3" placeholder="예: 자유를 상징하는 3줄짜리 시를 지어줘, 혹은 여기에 예술적 영감을 줄 문장을 입력하세요."></textarea>
+        </div>
+
+        <button onclick="callAI()">AI 세계로 보내기</button>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="output-text">AI의 답변이 여기에 표시됩니다...</div>
+
+    <script>
+        let aiResponse = "생성된 텍스트가 p5.js 캔버스와 연동됩니다.";
+        let words = [];
+
+        // 1. p5.js 초기 설정
+        function setup() {
+            let canvas = createCanvas(800, 400);
+            canvas.parent('canvas-container');
+            textAlign(CENTER, CENTER);
+            textFont('sans-serif');
+            background(240);
+            
+            // 초기 텍스트 분해
+            updateVisualWords(aiResponse);
+        }
+
+        // 2. p5.js 매 프레임 그리기 (시각 효과)
+        function draw() {
+            // 은은한 잔상 효과 생성
+            background(240, 240, 240, 30); 
+            
+            // AI가 준 단어들을 화면에 자율적으로 움직이게 표현 (자유 주제 반영)
+            for (let i = 0; i < words.length; i++) {
+                words[i].move();
+                words[i].display();
+            }
+        }
+
+        // 단어 오브젝트 클래스
+        class MovingWord {
+            constructor(txt, x, y) {
+                this.txt = txt;
+                this.x = x;
+                this.y = y;
+                this.speedX = random(-1, 1);
+                this.speedY = random(-1, 1);
+                this.size = random(16, 28);
+                this.color = color(random(20, 100), random(50, 150), random(150, 250));
+            }
+
+            move() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+
+                // 벽에 부딪히면 튕기기
+                if (this.x < 50 || this.x > width - 50) this.speedX *= -1;
+                if (this.y < 50 || this.y > height - 50) this.speedY *= -1;
+            }
+
+            display() {
+                fill(this.color);
+                textSize(this.size);
+                text(this.txt, this.x, this.y);
+            }
+        }
+
+        function updateVisualWords(textStream) {
+            words = [];
+            let splitWords = textStream.split(/\s+/); // 공백 기준으로 단어 분리
+            for (let i = 0; i < splitWords.length; i++) {
+                if (splitWords[i].length > 0) {
+                    words.push(new MovingWord(splitWords[i], random(100, width-100), random(100, height-100)));
+                }
+            }
+        }
+
+        // 3. Gemini API 호출 함수 (Fetch API 사용)
+        async function callAI() {
+            const apiKey = document.getElementById('api-key').value.trim();
+            const userPrompt = document.getElementById('prompt').value.trim();
+            const outputDiv = document.getElementById('output-text');
+
+            if (!apiKey) {
+                alert('API Key를 입력해주세요!');
+                return;
+            }
+            if (!userPrompt) {
+                alert('AI에게 보낼 내용을 입력해주세요!');
+                return;
+            }
+
+            outputDiv.innerText = "AI가 생각하는 중...";
+
+            // Gemini 1.5 Flash 모델 엔드포인트 URL
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
+            // API 요청 데이터 구조 정의
+            const requestBody = {
+                contents: [{
+                    parts: [{
+                        text: userPrompt
+                    }]
+                }]
+            };
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+
+                if (data.candidates && data.candidates[0].content.parts[0].text) {
+                    aiResponse = data.candidates[0].content.parts[0].text;
+                    
+                    // HTML 영역에 텍스트 출력
+                    outputDiv.innerText = aiResponse;
+                    
+                    // p5.js 캔버스 시각 효과 업데이트
+                    updateVisualWords(aiResponse);
+                } else {
+                    outputDiv.innerText = "응답 반환에 실패했습니다. API 구조를 확인하세요.";
+                }
+
+            } catch (error) {
+                console.error("Error:", error);
+                outputDiv.innerText = "에러가 발생했습니다: " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>
